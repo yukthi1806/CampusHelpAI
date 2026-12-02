@@ -1,0 +1,14 @@
+flowchart TD
+  A[Student question / n8n webhook] --> B[FastAPI]
+  B --> C[LangGraph shared state]
+  C --> D[RAG retrieval]
+  D --> E[Separate A2A specialist process]
+  E --> F[CrewAI Enquiry Analyst]
+  F --> G[CrewAI Policy Specialist]
+  G --> H[CrewAI Response Reviewer]
+  H --> I{Conflict, missing evidence, low confidence?}
+  I --> J[Streamlit staff approval/rejection]
+  J -->|Approved| K[n8n SMTP email]
+  J -->|Rejected| L[Persist rejection; no email]
+  K --> M[Test inbox]
+  M --> N[IMAP receipt verification]

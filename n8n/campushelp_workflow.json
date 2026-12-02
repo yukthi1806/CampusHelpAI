@@ -1,0 +1,210 @@
+{
+  "name": "CampusHelp AI - Enquiry Intake and Approved Email",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "campus-enquiry",
+        "responseMode": "usingRespondToWebhook",
+        "options": {}
+      },
+      "id": "b8bfa7bd-9f3d-4d2a-a75c-0d6e2b6b0011",
+      "name": "Enquiry Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -720,
+        -160
+      ],
+      "webhookId": "campus-enquiry"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8000/api/enquiry",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {question: $json.body.question, student_email: $json.body.student_email || 'student@example.edu'} }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "b8bfa7bd-9f3d-4d2a-a75c-0d6e2b6b0012",
+      "name": "Run LangGraph Helpdesk",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -460,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8000/api/n8n-log",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {event: 'enquiry_processed', enquiry_id: $('Run LangGraph Helpdesk').item.json.enquiry_id, status: $('Run LangGraph Helpdesk').item.json.status, requires_human: $('Run LangGraph Helpdesk').item.json.requires_human} }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "b8bfa7bd-9f3d-4d2a-a75c-0d6e2b6b0014",
+      "name": "Log Enquiry Outcome",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -330,
+        -330
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $('Run LangGraph Helpdesk').item.json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "b8bfa7bd-9f3d-4d2a-a75c-0d6e2b6b0013",
+      "name": "Return Enquiry Result",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        -200,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "approved-response",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "b8bfa7bd-9f3d-4d2a-a75c-0d6e2b6b0021",
+      "name": "Human Approval Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -720,
+        180
+      ],
+      "webhookId": "approved-response"
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.EMAIL_FROM }}",
+        "toEmail": "={{ $json.body.to || $json.to }}",
+        "subject": "={{ $json.body.subject || 'Campus Helpdesk response' }}",
+        "emailFormat": "text",
+        "text": "={{ ($json.body.body || $json.body.answer || $json.answer || '') + '\\n\\nEnquiry reference: ' + ($json.body.enquiry_id || $json.enquiry_id || '') + '\\nApproved by: ' + ($json.body.approved_by || 'Faculty Reviewer') }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "b8bfa7bd-9f3d-4d2a-a75c-0d6e2b6b0022",
+      "name": "Send Approved Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        -440,
+        180
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "REPLACE_WITH_YOUR_N8N_SMTP_CREDENTIAL_ID",
+          "name": "CampusHelp SMTP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8000/api/n8n-log",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {event: 'approved_email_send_node_completed', enquiry_id: $('Human Approval Webhook').item.json.body.enquiry_id, recipient: $('Human Approval Webhook').item.json.body.to, n8n_message: 'SMTP node completed; verify actual receipt separately via IMAP'} }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "b8bfa7bd-9f3d-4d2a-a75c-0d6e2b6b0023",
+      "name": "Log Email Workflow Result",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -160,
+        180
+      ]
+    }
+  ],
+  "connections": {
+    "Enquiry Webhook": {
+      "main": [
+        [
+          {
+            "node": "Run LangGraph Helpdesk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run LangGraph Helpdesk": {
+      "main": [
+        [
+          {
+            "node": "Log Enquiry Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Human Approval Webhook": {
+      "main": [
+        [
+          {
+            "node": "Send Approved Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Approved Email": {
+      "main": [
+        [
+          {
+            "node": "Log Email Workflow Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Enquiry Outcome": {
+      "main": [
+        [
+          {
+            "node": "Return Enquiry Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true
+  },
+  "versionId": "7c4d22ea-55aa-45ee-a77d-89b04f17c002",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
